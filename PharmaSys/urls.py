@@ -25,6 +25,11 @@ urlpatterns = [
     path('inventory/stock-codes/<int:pk>/delete/',   views.stock_code_delete,      name='stock_code_delete'),
     path('category/<int:pk>/update/', views.category_update_ajax, name='category_update_ajax'),
     path('category/<int:pk>/delete/', views.category_delete_ajax, name='category_delete_ajax'),
+    path('inventory/pharmacologic/search/',          views.pharmacologic_search_ajax, name='pharmacologic_search_ajax'),
+    path('inventory/pharmacologic/create/',          views.pharmacologic_create_ajax, name='pharmacologic_create_ajax'),
+    path('inventory/pharmacologic/<int:pk>/update/', views.pharmacologic_update_ajax, name='pharmacologic_update_ajax'),
+    path('inventory/pharmacologic/<int:pk>/delete/', views.pharmacologic_delete_ajax, name='pharmacologic_delete_ajax'),
+
     
     # ── Dosage Forms ───────────────────────────────────────────────────────────
     path('dosage-forms/search/',          views.dosage_form_search_ajax, name='dosage_form_search_ajax'),

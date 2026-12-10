@@ -265,7 +265,21 @@ class MedicineCategory(models.Model):
         return self.name
 
     class Meta:
-        verbose_name_plural = 'Medicine Categories'
+        verbose_name        = 'UNSPC Category'
+        verbose_name_plural = 'UNSPC Categories'
+        ordering = ['name']
+
+
+class PharmacologicCategory(models.Model):
+    name        = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+
+    def __str__(self):
+        return self.name
+
+    class Meta:
+        verbose_name        = 'Pharmacologic Category'
+        verbose_name_plural = 'Pharmacologic Categories'
         ordering = ['name']
 
 
@@ -391,6 +405,9 @@ class Medicine(models.Model):
     brand_name       = models.CharField(max_length=200, blank=True)
     category         = models.ForeignKey(
                            MedicineCategory, on_delete=models.SET_NULL,
+                           null=True, blank=True, related_name='medicines')
+    pharmacologic_category = models.ForeignKey(
+                           PharmacologicCategory, on_delete=models.SET_NULL,
                            null=True, blank=True, related_name='medicines')
     dosage_form      = models.CharField(max_length=30, default='tablet')
     strength         = models.CharField(max_length=100)

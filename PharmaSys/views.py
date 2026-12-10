@@ -16,7 +16,7 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from .models import (
     UserProfile, UserPermission, Medicine, MedicineCategory, MedicineStock,
     Supplier, StockMovement, Dispensing, DispensingItem, Doctor, Ward, StockCode,
-    DosageForm, get_dosage_choices
+    DosageForm, PharmacologicCategory, get_dosage_choices
 )
 import json
 import io
@@ -377,6 +377,7 @@ def inventory_view(request):
     category_id   = request.GET.get('category', '')
     status_filter = request.GET.get('status', '')
     dosage_filter = request.GET.get('dosage', '')
+    pharma_filter = request.GET.get('pharmacologic', '')
     highlight_pk  = request.GET.get('highlight', '')
     per_page      = request.GET.get('per_page', '15')
     view_mode = 'group' if request.GET.get('view') == 'group' else 'list'
@@ -387,7 +388,7 @@ def inventory_view(request):
     except ValueError:
         per_page = 15
 
-    medicines_qs = Medicine.objects.select_related('category', 'supplier', 'location', 'stock_code').filter(
+    medicines_qs = Medicine.objects.select_related('category', 'pharmacologic_category', 'supplier', 'location', 'stock_code').filter(
         is_active=True
     ).prefetch_related(
         Prefetch('batches', queryset=MedicineStock.objects.select_related('location', 'supplier'))
@@ -404,6 +405,8 @@ def inventory_view(request):
         medicines_qs = medicines_qs.filter(category_id=category_id)
     if dosage_filter:
         medicines_qs = medicines_qs.filter(dosage_form=dosage_filter)
+    if pharma_filter:
+        medicines_qs = medicines_qs.filter(pharmacologic_category_id=pharma_filter)
 
     # Status filters require Python-level evaluation because stock_quantity is a property
     if status_filter in ('low_stock', 'out_of_stock', 'expiring', 'expired', 'dnr', 'locked', 'supply_office'):
@@ -470,7 +473,7 @@ def inventory_view(request):
         m.dnr_count = len(held)
 
     if view_mode == 'group':
-        expand_all = bool(search or category_id or status_filter or dosage_filter)
+        expand_all = bool(search or category_id or status_filter or dosage_filter or pharma_filter)
         for g in page_groups:
             g['count']  = len(g['items'])
             g['low']    = sum(1 for m in g['items'] if m.is_low_stock)
@@ -520,6 +523,8 @@ def inventory_view(request):
         'suppliers':      Supplier.objects.filter(is_active=True),
         'storage_areas': get_storage_areas(),
         'dosage_choices': get_dosage_choices(),
+        'pharmacologic_categories': PharmacologicCategory.objects.all(),
+        'pharma_filter': pharma_filter,
         'low_stock_items':    low_stock_items,
         'expiring_batches':   expiring_batches,
         'out_of_stock_items': out_of_stock_items,
@@ -575,6 +580,7 @@ def inventory_add_view(request):
                 sub_code         = sub_code,
                 brand_name       = request.POST.get('brand_name', '').strip(),
                 category_id      = request.POST.get('category') or None,
+                pharmacologic_category_id = request.POST.get('pharmacologic_category') or None,
                 dosage_form      = request.POST.get('dosage_form', 'tablet'),
                 strength         = request.POST.get('strength', '').strip(),
                 manufacturer     = request.POST.get('manufacturer', '').strip(),
@@ -673,6 +679,7 @@ def inventory_edit_view(request, pk):
             medicine.sub_code         = sub_code
             medicine.brand_name       = request.POST.get('brand_name', '').strip()
             medicine.category_id      = request.POST.get('category') or None
+            medicine.pharmacologic_category_id = request.POST.get('pharmacologic_category') or None
             medicine.dosage_form      = request.POST.get('dosage_form', 'tablet')
             medicine.strength         = request.POST.get('strength', '').strip()
             medicine.manufacturer     = request.POST.get('manufacturer', '').strip()
@@ -4515,6 +4522,82 @@ def category_delete_ajax(request, pk):
     return JsonResponse({'success': True, 'message': f'Category "{name}" deleted.'})
 
 
+
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PHARMACOLOGIC CATEGORY — AJAX search + create + update + delete
+# ─────────────────────────────────────────────────────────────────────────────
+
+@require(('inventory', 'stock_management'), ajax=True)
+def pharmacologic_search_ajax(request):
+    q  = request.GET.get('q', '').strip()
+    qs = PharmacologicCategory.objects.all()
+    if q:
+        qs = qs.filter(name__icontains=q)
+    limit = 300 if request.GET.get('all') else 20
+    cats  = list(qs.order_by('name')[:limit])
+    ids   = [c.pk for c in cats]
+    counts = dict(Medicine.objects.filter(pharmacologic_category_id__in=ids)
+                  .order_by().values_list('pharmacologic_category').annotate(n=Count('id')))
+    variants = {}
+    for m in (Medicine.objects.filter(pharmacologic_category_id__in=ids, is_active=True)
+              .order_by('sub_code', 'medicine_name')):
+        variants.setdefault(m.pharmacologic_category_id, []).append({
+            'sub_code': m.sub_code or '—', 'name': m.medicine_name,
+            'strength': m.strength, 'form': m.get_dosage_form_display(),
+        })
+    return JsonResponse({'results': [
+        {'pk': c.pk, 'name': c.name, 'count': counts.get(c.pk, 0),
+         'variants': variants.get(c.pk, [])} for c in cats]})
+
+
+@require('inventory', 'edit', ajax=True)
+@require_POST
+def pharmacologic_create_ajax(request):
+    try:
+        name = str(json.loads(request.body or b'{}').get('name', '') or '').strip()
+    except (ValueError, TypeError):
+        name = ''
+    if not name:
+        return JsonResponse({'error': 'Pharmacologic category name cannot be empty.'}, status=400)
+    existing = PharmacologicCategory.objects.filter(name__iexact=name).first()
+    if existing:
+        return JsonResponse({'pk': existing.pk, 'name': existing.name, 'existed': True})
+    c = PharmacologicCategory.objects.create(name=name)
+    return JsonResponse({'pk': c.pk, 'name': c.name, 'existed': False})
+
+
+@require('inventory', 'edit', ajax=True)
+@require_POST
+def pharmacologic_update_ajax(request, pk):
+    cat = get_object_or_404(PharmacologicCategory, pk=pk)
+    try:
+        name = str(json.loads(request.body or b'{}').get('name', '') or '').strip()
+    except (ValueError, TypeError):
+        return JsonResponse({'error': 'Invalid data.'}, status=400)
+    if not name:
+        return JsonResponse({'error': 'Pharmacologic category name cannot be empty.'}, status=400)
+    if PharmacologicCategory.objects.filter(name__iexact=name).exclude(pk=pk).exists():
+        return JsonResponse({'error': f'Pharmacologic category "{name}" already exists.'}, status=400)
+    cat.name = name
+    cat.save()
+    return JsonResponse({'success': True, 'pk': cat.pk, 'name': cat.name,
+                         'message': f'Pharmacologic category renamed to "{cat.name}".'})
+
+
+@require(level='admin', ajax=True)
+@require_POST
+def pharmacologic_delete_ajax(request, pk):
+    cat = get_object_or_404(PharmacologicCategory, pk=pk)
+    n = Medicine.objects.filter(pharmacologic_category=cat).count()
+    if n:
+        return JsonResponse({'error': f'Cannot delete "{cat.name}": {n} medicine(s) still use it. '
+                                      'Move them to another pharmacologic category first.'}, status=400)
+    name = cat.name
+    cat.delete()
+    return JsonResponse({'success': True, 'message': f'Pharmacologic category "{name}" deleted.'})
 
 
 

@@ -353,6 +353,7 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                 <input type="hidden" name="category" value="{{ category_id }}">
                 <input type="hidden" name="status"   value="{{ status_filter }}">
                 <input type="hidden" name="dosage"   value="{{ dosage_filter }}">
+                <input type="hidden" name="pharmacologic" value="{{ pharma_filter }}">
                 <input type="hidden" name="per_page" value="{{ per_page }}">
                 <input type="hidden" name="view" value="{{ view_mode }}">
                 <div class="search-box has-cam">
@@ -376,7 +377,8 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                     <i class="fas fa-sliders"></i> Manage <i class="fas fa-chevron-down" style="font-size:10px"></i>
                 </button>
                 <div class="manage-dd">
-                    <button type="button" onclick="openCategories()"><i class="fas fa-tags"></i> Categories</button>
+                    <button type="button" onclick="openCategories()"><i class="fas fa-tags"></i> UNSPC Categories</button>
+                    <button type="button" onclick="openPharmacologic()"><i class="fas fa-prescription-bottle-medical"></i> Pharmacologic Categories</button>
                     <button type="button" onclick="openDosageForms()"><i class="fas fa-capsules"></i> Dosage Forms</button>
                 </div>
             </div>
@@ -390,8 +392,12 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
     <div class="filter-bar">
         <span class="filter-label">Filter:</span>
         <select class="filter-select" onchange="applyFilter('category',this.value)">
-            <option value="">All Categories</option>
+            <option value="">All UNSPC Categories</option>
             {% for cat in categories %}<option value="{{ cat.pk }}" {% if category_id == cat.pk|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>{% endfor %}
+        </select>
+        <select class="filter-select" onchange="applyFilter('pharmacologic',this.value)">
+            <option value="">All Pharmacologic Categories</option>
+            {% for pc in pharmacologic_categories %}<option value="{{ pc.pk }}" {% if pharma_filter == pc.pk|stringformat:'s' %}selected{% endif %}>{{ pc.name }}</option>{% endfor %}
         </select>
         <select class="filter-select" onchange="applyFilter('dosage',this.value)">
             <option value="">All Dosage Forms</option>
@@ -407,7 +413,7 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
             <option value="locked" {% if status_filter == 'locked' %}selected{% endif %}>In Locked Location</option>
             <option value="supply_office" {% if status_filter == 'supply_office' %}selected{% endif %}>In Supply Office</option>
         </select>
-        {% if search or category_id or status_filter or dosage_filter %}
+        {% if search or category_id or status_filter or dosage_filter or pharma_filter %}
         <a href="{% url 'inventory' %}{% if view_mode == 'group' %}?view=group{% endif %}" style="font-size:12px;color:#dc2626;text-decoration:none;font-weight:600;"><i class="fas fa-xmark"></i> Clear</a>
         {% endif %}
     </div>
@@ -416,7 +422,7 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
     <table class="data-table">
         <thead>
             <tr>
-                <th>#</th><th>Medicine</th><th>Category</th><th>Dosage</th>
+                <th>#</th><th>Medicine</th><th>UNSPC Category</th><th>Dosage</th>
                 <th>Supplier</th><th>Earliest Expiry (FEFO)</th><th>Sell Price</th>
                 <th title="Available in the pharmacy. Excludes Do Not Release, locked locations and Supply Office.">Pharmacy Stock</th><th>Status</th><th>Actions</th>
             </tr>
@@ -457,6 +463,7 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                 </td>
                 <td style="color:#64748b;">
                     {{ m.category.name|default:"—" }}
+                    {% if m.pharmacologic_category %}<div style="font-size:11px;color:#7c3aed;margin-top:2px;">{{ m.pharmacologic_category.name }}</div>{% endif %}
                     {% if m.loc_list %}
                     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">
                         {% for it in m.loc_list %}
@@ -532,6 +539,8 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                             data-brand_name="{{ m.brand_name|default:'' }}"
                             data-category-pk="{{ m.category_id|default:'' }}"
                             data-category-name="{{ m.category.name|default:'' }}"
+                            data-pharma-pk="{{ m.pharmacologic_category_id|default:'' }}"
+                            data-pharma-name="{{ m.pharmacologic_category.name|default:'' }}"
                             data-dosage_form="{{ m.dosage_form }}"
                             data-strength="{{ m.strength }}"
                             data-manufacturer="{{ m.manufacturer|default:'' }}"
@@ -728,7 +737,7 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                     <div class="form-group"><label class="form-label">Brand Name</label><input type="text" name="brand_name" class="form-control"></div>
                     <!-- Searchable Category Picker -->
                     <div class="form-group">
-                        <label class="form-label">Category</label>
+                        <label class="form-label">UNSPC Category</label>
                         <input type="hidden" name="category" id="add_category_id">
                         <div class="cat-picker" id="add_cat_picker">
                             <div class="cat-picker-wrap">
@@ -736,6 +745,17 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                                 <button type="button" class="cat-clear-btn" id="add_cat_clear" onclick="catClear('add')"><i class="fas fa-xmark"></i></button>
                             </div>
                             <div class="cat-dropdown" id="add_cat_dropdown"></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Pharmacologic Category</label>
+                        <input type="hidden" name="pharmacologic_category" id="add_pharma_id">
+                        <div class="cat-picker" id="add_pc_picker">
+                            <div class="cat-picker-wrap">
+                                <input type="text" class="cat-search-input" id="add_pc_search" placeholder="Search or type to add…" autocomplete="off" oninput="pcSearch('add',this.value)" onfocus="pcSearch('add',this.value)">
+                                <button type="button" class="cat-clear-btn" id="add_pc_clear" style="display:none" onclick="pcClear('add')"><i class="fas fa-xmark"></i></button>
+                            </div>
+                            <div class="cat-dropdown" id="add_pc_dropdown"></div>
                         </div>
                     </div>
                     <div class="form-group"><label class="form-label">Dosage Form</label><select name="dosage_form" class="form-control">{% for val,label in dosage_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}</select></div>
@@ -834,6 +854,17 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
                                 <button type="button" class="cat-clear-btn" id="edit_cat_clear" onclick="catClear('edit')"><i class="fas fa-xmark"></i></button>
                             </div>
                             <div class="cat-dropdown" id="edit_cat_dropdown"></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Pharmacologic Category</label>
+                        <input type="hidden" name="pharmacologic_category" id="edit_pharma_id">
+                        <div class="cat-picker" id="edit_pc_picker">
+                            <div class="cat-picker-wrap">
+                                <input type="text" class="cat-search-input" id="edit_pc_search" placeholder="Search or type to add…" autocomplete="off" oninput="pcSearch('edit',this.value)" onfocus="pcSearch('edit',this.value)">
+                                <button type="button" class="cat-clear-btn" id="edit_pc_clear" style="display:none" onclick="pcClear('edit')"><i class="fas fa-xmark"></i></button>
+                            </div>
+                            <div class="cat-dropdown" id="edit_pc_dropdown"></div>
                         </div>
                     </div>
                     <div class="form-group"><label class="form-label">Dosage Form</label><select name="dosage_form" id="e_dosage_form" class="form-control">{% for val,label in dosage_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}</select></div>
@@ -985,12 +1016,12 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
 <div class="modal-overlay" id="catModal">
     <div class="modal">
         <div class="modal-header">
-            <div class="modal-title"><i class="fas fa-tags"></i>Categories</div>
+            <div class="modal-title"><i class="fas fa-tags"></i>UNSPC Categories</div>
             <button class="modal-close" onclick="closeModal('catModal')"><i class="fas fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             {% if can_manage %}
-            <div class="section-label">Add / Edit Category</div>
+            <div class="section-label">Add / Edit UNSPC Category</div>
             <input type="hidden" id="cm_edit_pk">
             <div class="form-group">
                 <label class="form-label">Category Name *</label>
@@ -1003,12 +1034,44 @@ tr.group-row.open .grp-chev{transform:rotate(90deg)}
             </div>
             {% endif %}
 
-            <div class="section-label">Existing Categories</div>
+            <div class="section-label">Existing UNSPC Categories</div>
             <div class="search-box" style="margin-bottom:10px;"><i class="fas fa-search"></i>
                 <input type="text" id="cm_filter" placeholder="Filter…" style="width:100%" oninput="cmLoadList()"></div>
             <table class="data-table">
                 <thead><tr><th>Category</th><th>Medicines</th><th>Actions</th></tr></thead>
                 <tbody id="cm_list"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Pharmacologic Category Manager Modal -->
+<div class="modal-overlay" id="pmModal">
+    <div class="modal">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-prescription-bottle-medical"></i>Pharmacologic Categories</div>
+            <button class="modal-close" onclick="closeModal('pmModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="modal-body">
+            {% if can_manage %}
+            <div class="section-label">Add / Edit Pharmacologic Category</div>
+            <input type="hidden" id="pm_edit_pk">
+            <div class="form-group">
+                <label class="form-label">Name *</label>
+                <input type="text" id="pm_name" class="form-control" maxlength="100" placeholder="e.g. Analgesics"
+                       onkeydown="if(event.key==='Enter'){event.preventDefault();pmSave();}">
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+                <button type="button" class="btn-cancel" id="pm_cancel_edit" style="display:none" onclick="pmResetForm()">Cancel edit</button>
+                <button type="button" class="btn-submit" id="pm_save_btn" onclick="pmSave()">Add Pharmacologic Category</button>
+            </div>
+            {% endif %}
+            <div class="section-label">Existing Pharmacologic Categories</div>
+            <div class="search-box" style="margin-bottom:10px;"><i class="fas fa-search"></i>
+                <input type="text" id="pm_filter" placeholder="Filter…" style="width:100%" oninput="pmLoadList()"></div>
+            <table class="data-table">
+                <thead><tr><th>Name</th><th>Medicines</th><th>Actions</th></tr></thead>
+                <tbody id="pm_list"></tbody>
             </table>
         </div>
     </div>
@@ -1123,6 +1186,10 @@ const URLS = {
     dosage_create: "{% url 'dosage_form_create' %}",
     dosage_update: "{% url 'dosage_form_update' pk=0 %}".replace('/0/', '/__PK__/'),
     dosage_delete: "{% url 'dosage_form_delete' pk=0 %}".replace('/0/', '/__PK__/'),
+    pharma_search: "{% url 'pharmacologic_search_ajax' %}",
+    pharma_create: "{% url 'pharmacologic_create_ajax' %}",
+    pharma_update: "{% url 'pharmacologic_update_ajax' pk=0 %}".replace('/0/', '/__PK__/'),
+    pharma_delete: "{% url 'pharmacologic_delete_ajax' pk=0 %}".replace('/0/', '/__PK__/'),
 };
 const CSRF = '{{ csrf_token }}';
 
@@ -1143,6 +1210,9 @@ function closeModal(id) {
     if (id === 'editModal') catClear('edit');
     if (id === 'addModal')  scClear('add');
     if (id === 'editModal') scClear('edit');
+    if (id === 'addModal')  pcClear('add');
+    if (id === 'editModal') pcClear('edit');
+    if (id === 'pmModal' && pmChanged) window.location.reload();
     if (id === 'catModal' && cmChanged) window.location.reload();
     if (id === 'dfModal' && dfChanged) window.location.reload();
 }
@@ -1152,6 +1222,9 @@ document.querySelectorAll('.modal-overlay').forEach(function(o) {
             o.classList.remove('open');
             if (o.id === 'addModal')  catClear('add');
             if (o.id === 'editModal') catClear('edit');
+            if (o.id === 'addModal')  pcClear('add');
+            if (o.id === 'editModal') pcClear('edit');
+            if (o.id === 'pmModal' && pmChanged) window.location.reload();
             if (o.id === 'catModal' && cmChanged) window.location.reload();
             if (o.id === 'dfModal' && dfChanged) window.location.reload();
         }
@@ -1162,6 +1235,7 @@ document.querySelectorAll('.modal-overlay').forEach(function(o) {
 function openAddModal() {
     catClear('add');
     document.getElementById('add_location').value = '';
+    pcClear('add');
     openModal('addModal');
     scClear('add');
 }
@@ -1189,6 +1263,7 @@ function openEditModal(btn) {
     var catPk   = btn.getAttribute('data-category-pk')   || '';
     var catName = btn.getAttribute('data-category-name')  || '';
     catSetValue('edit', catPk, catName);
+    pcSetValue('edit', btn.getAttribute('data-pharma-pk'), btn.getAttribute('data-pharma-name'));
 
     scSetValue('edit', btn.getAttribute('data-stock_code_pk'), btn.getAttribute('data-stock_code'),
             btn.getAttribute('data-generic_name'), btn.getAttribute('data-sub_code'));
@@ -1944,6 +2019,140 @@ function cmDelete(i){
     });
 }
 
+
+// ── Pharmacologic category picker ─────────────────────────
+var pcTimers = {};
+function pcSearch(prefix, query) {
+    clearTimeout(pcTimers[prefix]);
+    pcTimers[prefix] = setTimeout(function() { _pcFetch(prefix, query); }, 250);
+}
+function _pcFetch(prefix, query) {
+    var dd = document.getElementById(prefix + '_pc_dropdown');
+    var selectedId = document.getElementById(prefix + '_pharma_id').value;
+    if (selectedId && document.getElementById(prefix + '_pc_search').value === query && query.length > 0) {
+        dd.classList.remove('open'); return;
+    }
+    fetch(URLS.pharma_search + '?q=' + encodeURIComponent(query))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var trimmed = query.trim();
+        var html = data.results.map(function(c){
+            var sel = String(selectedId) === String(c.pk) ? 'selected' : '';
+            return '<div class="cat-option ' + sel + '" onclick="pcSelect(\'' + prefix + '\',' + c.pk + ',\'' + c.name.replace(/'/g,"\\'") + '\')">' + _esc(c.name) + '</div>';
+        }).join('');
+        var exact = data.results.some(function(c){ return c.name.toLowerCase() === trimmed.toLowerCase(); });
+        if (trimmed && !exact) {
+            html += '<div class="cat-option-create" onclick="pcCreate(\'' + prefix + '\',\'' + trimmed.replace(/'/g,"\\'") + '\')"><i class="fas fa-plus-circle"></i>Add "<strong>' + _esc(trimmed) + '</strong>" as new pharmacologic category</div>';
+        }
+        dd.innerHTML = html || '<div class="cat-empty">No pharmacologic categories yet.</div>';
+        dd.classList.add('open');
+      })
+      .catch(function(){ dd.innerHTML = '<div class="cat-empty">Search failed.</div>'; dd.classList.add('open'); });
+}
+function pcSelect(prefix, pk, name) {
+    document.getElementById(prefix + '_pharma_id').value = pk;
+    document.getElementById(prefix + '_pc_search').value = name;
+    document.getElementById(prefix + '_pc_dropdown').classList.remove('open');
+    document.getElementById(prefix + '_pc_clear').style.display = 'flex';
+}
+function pcCreate(prefix, name) {
+    fetch(URLS.pharma_create, { method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},
+        body: JSON.stringify({ name: name }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d.pk) { pcSelect(prefix, d.pk, d.name); if (!d.existed) showToast('Pharmacologic category "' + d.name + '" created.'); }
+        else showToast(d.error || 'Could not create.', 'error');
+      })
+      .catch(function(){ showToast('Network error.', 'error'); });
+}
+function pcClear(prefix) {
+    document.getElementById(prefix + '_pharma_id').value = '';
+    document.getElementById(prefix + '_pc_search').value = '';
+    document.getElementById(prefix + '_pc_clear').style.display = 'none';
+    document.getElementById(prefix + '_pc_dropdown').classList.remove('open');
+}
+function pcSetValue(prefix, pk, name) { (pk && name) ? pcSelect(prefix, pk, name) : pcClear(prefix); }
+document.addEventListener('click', function(e){
+    ['add','edit'].forEach(function(p){
+        var pk = document.getElementById(p + '_pc_picker');
+        if (pk && !pk.contains(e.target)) document.getElementById(p + '_pc_dropdown').classList.remove('open');
+    });
+});
+
+// ── Pharmacologic category manager (add / edit / delete) ──
+var pmChanged = false, pmList = [];
+function openPharmacologic() {
+    pmChanged = false; pmResetForm();
+    document.getElementById('pm_filter').value = '';
+    pmLoadList(); openModal('pmModal');
+}
+function pmResetForm() {
+    var pk = document.getElementById('pm_edit_pk');
+    if (!pk) return;
+    pk.value = ''; document.getElementById('pm_name').value = '';
+    document.getElementById('pm_save_btn').textContent = 'Add Pharmacologic Category';
+    document.getElementById('pm_cancel_edit').style.display = 'none';
+}
+function pmLoadList() {
+    var q = document.getElementById('pm_filter').value.trim();
+    fetch(URLS.pharma_search + '?all=1&q=' + encodeURIComponent(q))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        pmList = data.results;
+        document.getElementById('pm_list').innerHTML = pmList.length ? pmList.map(function(c,i){
+            var vs = c.variants || [];
+            var detail = vs.length ? vs.map(function(v){
+                return '<div style="padding:3px 0"><strong>'+_esc(v.sub_code)+'</strong> — '+_esc(v.name)+' '+_esc(v.strength)+' ('+_esc(v.form)+')</div>';
+            }).join('') : '<em style="color:#94a3b8">No medicines yet.</em>';
+            return '<tr style="cursor:pointer" onclick="pmToggle('+i+')">'
+              + '<td><strong>'+_esc(c.name)+'</strong></td>'
+              + '<td>'+c.count+' <i class="fas fa-chevron-down" style="font-size:10px;color:#94a3b8"></i></td>'
+              + '<td><div class="action-btns" onclick="event.stopPropagation()">'
+                {% if can_manage %}+ '<button class="btn-icon edit" title="Edit" onclick="pmEdit('+i+')"><i class="fas fa-pen-to-square"></i></button>'{% endif %}
+                {% if can_admin %}+ '<button class="btn-icon delete" title="Delete" onclick="pmDelete('+i+')"><i class="fas fa-trash-can"></i></button>'{% endif %}
+              + '</div></td></tr>'
+              + '<tr id="pmv-'+i+'" style="display:none"><td colspan="3" style="background:#f8fafc;font-size:12px">'+detail+'</td></tr>';
+        }).join('') : '<tr><td colspan="3" style="text-align:center;color:#b0bec5;padding:14px">No pharmacologic categories yet.</td></tr>';
+      });
+}
+function pmToggle(i) { var r = document.getElementById('pmv-'+i); r.style.display = r.style.display === 'none' ? 'table-row' : 'none'; }
+function pmEdit(i) {
+    var c = pmList[i];
+    document.getElementById('pm_edit_pk').value = c.pk;
+    document.getElementById('pm_name').value = c.name;
+    document.getElementById('pm_save_btn').textContent = 'Save Changes';
+    document.getElementById('pm_cancel_edit').style.display = 'inline-block';
+    document.getElementById('pm_name').focus();
+}
+function pmSave() {
+    var pk = document.getElementById('pm_edit_pk').value;
+    var name = document.getElementById('pm_name').value.trim();
+    if (!name) { showToast('Name cannot be empty.', 'error'); return; }
+    var url = pk ? URLS.pharma_update.replace('__PK__', pk) : URLS.pharma_create;
+    fetch(url, { method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({ name: name }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!pk && d.existed) { showToast('"' + d.name + '" already exists.', 'error'); return; }
+        if (d.success || d.pk) { pmChanged = true; showToast(d.message || ('"' + d.name + '" added.')); pmResetForm(); pmLoadList(); }
+        else showToast(d.error || 'Failed.', 'error');
+      })
+      .catch(function(){ showToast('Network error.', 'error'); });
+}
+function pmDelete(i) {
+    var c = pmList[i];
+    openDelModal({
+        title: 'Delete Pharmacologic Category',
+        msg: 'Delete <strong>' + _esc(c.name) + '</strong>? This cannot be undone.',
+        warn: c.count ? c.count + ' medicine(s) still use this. Move them to another pharmacologic category first.' : '',
+        blocked: c.count > 0,
+        run: function() {
+            fetch(URLS.pharma_delete.replace('__PK__', c.pk), { method:'POST', headers:{'X-CSRFToken':CSRF} })
+              .then(function(r){ return r.json(); })
+              .then(function(d){ if (d.success) { pmChanged = true; showToast(d.message); pmLoadList(); } else showToast(d.error||'Failed.','error'); })
+              .catch(function(){ showToast('Network error.', 'error'); });
+        }
+    });
+}
 
 // ── Manage dropdown ───────────────────────────────────────
 function toggleManageMenu(e) { e.stopPropagation(); document.getElementById('manageMenu').classList.toggle('open'); }
