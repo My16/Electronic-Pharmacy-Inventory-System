@@ -35,6 +35,9 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+CSRF_TRUSTED_ORIGINS = ["https://epis.mharsmc.local"]
+
+SECURE_SSL_REDIRECT = True
 
 # Application definition
 
@@ -148,6 +151,8 @@ STATIC_URL = '/static/'
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, "PharmaSys", "static"),  # Add your static files directory here
 ]
+
+STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'  # Directory to store uploaded media files
