@@ -12,21 +12,28 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+load_dotenv(BASE_DIR / '.env')  # Load environment variables from .env file
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-^^(6m6-uv8)_bxv1ezv@oj+piqms6m&yl47a5c+xb0@!kp=he='
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
 
 
 # Application definition
@@ -78,21 +85,21 @@ WSGI_APPLICATION = 'PharmacySystem.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'pharmasys',
-        'USER': 'postgres',
-        'PASSWORD': 'admin',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.getenv('POSTGRES_DB'),
+        'USER': os.getenv('POSTGRES_USER'),
+        'PASSWORD': os.getenv('POSTGRES_PASSWORD'),
+        'HOST': os.getenv('POSTGRES_HOST'),
+        'PORT': os.getenv('POSTGRES_PORT'),
     },
     'ihomis_plus': {
         'ENGINE': 'mssql',
-        'NAME': 'hospital',
-        'USER': 'django_readonly',
-        'PASSWORD': 'dj@ngo_re@d0nly',
-        'HOST': '172.31.1.16',
-        'PORT': '1433',
+        'NAME': os.getenv('IHOMIS_DB_NAME'),
+        'USER': os.getenv('IHOMIS_DB_USER'),
+        'PASSWORD': os.getenv('IHOMIS_DB_PASSWORD'),
+        'HOST': os.getenv('IHOMIS_DB_HOST'),
+        'PORT': os.getenv('IHOMIS_DB_PORT'),
         'OPTIONS': {
-            'driver': 'ODBC Driver 18 for SQL Server',
+            'driver': os.getenv('IHOMIS_DB_DRIVER'),
             'Encrypt': 'no',
             'TrustServerCertificate': 'yes',
             'extra_params': 'Encrypt=no;TrustServerCertificate=yes;',
